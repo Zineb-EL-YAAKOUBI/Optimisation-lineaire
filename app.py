@@ -48,12 +48,10 @@ m = int(st.number_input(
 ))
 
 # ==================================
-# 3. Saisie du problème
+# 3. Saisie du programme linéaire
 # ==================================
 
 with st.form("formulaire_PL"):
-
-    # Fonction objectif
 
     st.header("2. Fonction objectif")
 
@@ -73,8 +71,6 @@ with st.form("formulaire_PL"):
 
             coeff_objectif.append(c)
 
-    # Contraintes
-
     st.header("3. Contraintes")
 
     contraintes = []
@@ -86,8 +82,6 @@ with st.form("formulaire_PL"):
         colonnes = st.columns(n + 2)
 
         coefficients = []
-
-        # Coefficients des variables
 
         for j in range(n):
 
@@ -101,8 +95,6 @@ with st.form("formulaire_PL"):
 
                 coefficients.append(a)
 
-        # Signe de la contrainte
-
         with colonnes[n]:
 
             signe = st.selectbox(
@@ -110,8 +102,6 @@ with st.form("formulaire_PL"):
                 ["<=", ">=", "="],
                 key=f"signe_{i}"
             )
-
-        # Second membre
 
         with colonnes[n+1]:
 
@@ -125,68 +115,56 @@ with st.form("formulaire_PL"):
             (coefficients, signe, b)
         )
 
-    # Bouton de validation
-
-   submitted = st.form_submit_button(
-    "Résoudre le programme linéaire"
-)
+    submitted = st.form_submit_button(
+        "Résoudre le programme linéaire"
+    )
 
 # ==================================
-# 4. Affichage des données
+# 4. Affichage du modèle mathématique
 # ==================================
 
 if submitted:
 
-    st.success("Programme linéaire saisi avec succès !")
-
-    # Afficher la fonction objectif
+    st.subheader("Programme linéaire saisi")
 
     termes = [
-        f"{coeff_objectif[j]}x{j+1}"
+        f"{coeff_objectif[j]:g}x_{{{j+1}}}"
         for j in range(n)
     ]
 
     expression = " + ".join(termes)
+    expression = expression.replace("+ -", "- ")
 
-    st.subheader("Fonction objectif")
+    operation = r"\max" if sens == "Max" else r"\min"
 
-    st.latex(
-        f"\\{'max' if sens == 'Max' else 'min'}\\ Z = {expression}"
-    )
+    st.latex(f"{operation}\\ Z = {expression}")
 
-    # Afficher les contraintes
+    signes_latex = {
+        "<=": r"\leq",
+        ">=": r"\geq",
+        "=": "="
+    }
 
-    st.subheader("Contraintes")
-
-    for i, (coefficients, signe, b) in enumerate(contraintes):
+    for coefficients, signe, b in contraintes:
 
         termes = [
-            f"{coefficients[j]}x{j+1}"
+            f"{coefficients[j]:g}x_{{{j+1}}}"
             for j in range(n)
         ]
 
         expression = " + ".join(termes)
+        expression = expression.replace("+ -", "- ")
 
         st.latex(
-            f"{expression} {signe} {b}"
+            f"{expression} {signes_latex[signe]} {b:g}"
         )
 
-    # Afficher la non-négativité
-
     variables = ", ".join(
-        [f"x{j+1}" for j in range(n)]
+        [f"x_{{{j+1}}}" for j in range(n)]
     )
 
     st.latex(f"{variables} \\geq 0")
 
-    # Afficher les données récupérées
-
-    st.subheader("Données récupérées")
-
-    st.write("Coefficients :", coeff_objectif)
-
-    st.write("Contraintes :", contraintes)
-    
     # ==================================
     # 5. Résolution avec PuLP
     # ==================================
@@ -202,8 +180,6 @@ if submitted:
         )
 
         statut = resultat["statut"]
-
-        # Cas 1 : Solution optimale
 
         if statut == "Optimal":
 
@@ -226,11 +202,10 @@ if submitted:
 
                     st.metric(
                         nom,
-                        f"{valeur:.4f}" if valeur is not None
+                        f"{valeur:.4f}"
+                        if valeur is not None
                         else "Non déterminée"
                     )
-
-        # Cas 2 : Problème irréalisable
 
         elif statut == "Infeasible":
 
@@ -239,15 +214,11 @@ if submitted:
                 "les contraintes sont incompatibles."
             )
 
-        # Cas 3 : Objectif non borné
-
         elif statut == "Unbounded":
 
             st.warning(
                 "La fonction objectif est non bornée."
             )
-
-        # Autres situations
 
         else:
 
@@ -256,5 +227,3 @@ if submitted:
     except Exception as e:
 
         st.error(f"Erreur de résolution : {e}")
-
-
