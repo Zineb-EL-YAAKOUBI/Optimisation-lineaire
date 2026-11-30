@@ -1,5 +1,6 @@
 
 import streamlit as st
+from solver import resoudre_PL
 
 # ==================================
 # 1. Configuration de la page
@@ -126,9 +127,9 @@ with st.form("formulaire_PL"):
 
     # Bouton de validation
 
-    submitted = st.form_submit_button(
-        "Valider le programme linéaire"
-    )
+   submitted = st.form_submit_button(
+    "Résoudre le programme linéaire"
+)
 
 # ==================================
 # 4. Affichage des données
@@ -185,4 +186,75 @@ if submitted:
     st.write("Coefficients :", coeff_objectif)
 
     st.write("Contraintes :", contraintes)
+    
+    # ==================================
+    # 5. Résolution avec PuLP
+    # ==================================
+
+    st.header("4. Résolution avec PuLP")
+
+    try:
+
+        resultat = resoudre_PL(
+            sens,
+            coeff_objectif,
+            contraintes
+        )
+
+        statut = resultat["statut"]
+
+        # Cas 1 : Solution optimale
+
+        if statut == "Optimal":
+
+            st.success("Solution optimale trouvée !")
+
+            st.metric(
+                "Valeur optimale de Z",
+                f"{resultat['Z']:.2f}"
+            )
+
+            st.subheader("Variables de décision")
+
+            colonnes = st.columns(n)
+
+            for j, (nom, valeur) in enumerate(
+                resultat["variables"].items()
+            ):
+
+                with colonnes[j]:
+
+                    st.metric(
+                        nom,
+                        f"{valeur:.4f}" if valeur is not None
+                        else "Non déterminée"
+                    )
+
+        # Cas 2 : Problème irréalisable
+
+        elif statut == "Infeasible":
+
+            st.error(
+                "Problème irréalisable : "
+                "les contraintes sont incompatibles."
+            )
+
+        # Cas 3 : Objectif non borné
+
+        elif statut == "Unbounded":
+
+            st.warning(
+                "La fonction objectif est non bornée."
+            )
+
+        # Autres situations
+
+        else:
+
+            st.warning(f"Statut : {statut}")
+
+    except Exception as e:
+
+        st.error(f"Erreur de résolution : {e}")
+
 
