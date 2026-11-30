@@ -1,10 +1,14 @@
 
 import streamlit as st
-from solver import resoudre_PL
+import matplotlib.pyplot as plt
 
-# ==================================
+from solver import resoudre_PL
+from graphique import resoudre_graphique, tracer_graphique
+
+
+# ==========================================
 # 1. Configuration de la page
-# ==================================
+# ==========================================
 
 st.set_page_config(
     page_title="Optimisation linéaire",
@@ -19,9 +23,10 @@ st.write(
     "avec PuLP et par approche graphique."
 )
 
-# ==================================
+
+# ==========================================
 # 2. Configuration du problème
-# ==================================
+# ==========================================
 
 st.header("1. Configuration du problème")
 
@@ -33,7 +38,7 @@ sens = st.radio(
 
 n = int(st.number_input(
     "Nombre de variables",
-    min_value=2,
+    min_value=1,
     max_value=6,
     value=2,
     step=1
@@ -47,9 +52,15 @@ m = int(st.number_input(
     step=1
 ))
 
-# ==================================
+if n == 2:
+    st.info("Méthodes disponibles : PuLP et approche graphique.")
+else:
+    st.info("Méthode disponible : PuLP uniquement.")
+
+
+# ==========================================
 # 3. Saisie du programme linéaire
-# ==================================
+# ==========================================
 
 with st.form("formulaire_PL"):
 
@@ -119,9 +130,10 @@ with st.form("formulaire_PL"):
         "Résoudre le programme linéaire"
     )
 
-# ==================================
+
+# ==========================================
 # 4. Affichage du modèle mathématique
-# ==================================
+# ==========================================
 
 if submitted:
 
@@ -165,21 +177,23 @@ if submitted:
 
     st.latex(f"{variables} \\geq 0")
 
-    # ==================================
+    # ==========================================
     # 5. Résolution avec PuLP
-    # ==================================
+    # ==========================================
 
     st.header("4. Résolution avec PuLP")
 
+    resultat_pulp = None
+
     try:
 
-        resultat = resoudre_PL(
+        resultat_pulp = resoudre_PL(
             sens,
             coeff_objectif,
             contraintes
         )
 
-        statut = resultat["statut"]
+        statut = resultat_pulp["statut"]
 
         if statut == "Optimal":
 
@@ -187,7 +201,7 @@ if submitted:
 
             st.metric(
                 "Valeur optimale de Z",
-                f"{resultat['Z']:.2f}"
+                f"{resultat_pulp['Z']:.2f}"
             )
 
             st.subheader("Variables de décision")
@@ -195,7 +209,7 @@ if submitted:
             colonnes = st.columns(n)
 
             for j, (nom, valeur) in enumerate(
-                resultat["variables"].items()
+                resultat_pulp["variables"].items()
             ):
 
                 with colonnes[j]:
@@ -226,4 +240,181 @@ if submitted:
 
     except Exception as e:
 
-        st.error(f"Erreur de résolution : {e}")
+        st.error(f"Erreur PuLP : {e}")
+
+    # ==========================================
+    # 6. Résolution par approche graphique
+    # ==========================================
+
+    if n == 2:
+
+        st.header("5. Résolution par approche graphique")
+
+        try:
+
+            resultat_graph = resoudre_graphique(
+                sens,
+                coeff_objectif,
+                contraintes
+            )
+
+            statut_graph = resultat_graph["statut"]
+
+            if statut_graph == "Optimal":
+
+                st.success("Solution graphique optimale trouvée !")
+
+                col1, col2, col3 = st.columns(3)
+
+                col1.metric(
+                    "x1 optimal",
+                    f"{resultat_graph['variables']['x1']:.4f}"
+                )
+
+                col2.metric(
+                    "x2 optimal",
+                    f"{resultat_graph['variables']['x2']:.4f}"
+                )
+
+                col3.metric(
+                    "Z optimal",
+                    f"{resultat_graph['Z']:.2f}"
+                )
+
+                if resultat_graph["solutions_multiples"]:
+
+                    st.info(
+                        "Ce problème possède plusieurs "
+                        "solutions optimales."
+                    )
+
+            elif statut_graph == "Infeasible":
+
+                st.error("Aucune solution réalisable.")
+
+            elif statut_graph == "Unbounded":
+
+                st.warning("La fonction objectif est non bornée.")
+
+            # ==================================
+            # 7. Tableau des sommets
+            # ==================================
+
+            st.subheader("Sommets réalisables")
+
+            tableau = []
+
+            for i, sommet in enumerate(
+                resultat_graph["sommets"]
+            ):
+
+                Z = resultat_graph["valeurs_Z"][i]
+
+                tableau.append({
+                    "Sommet": f"S{i+1}",
+                    "x1": round(sommet[0], 4),
+                    "x2": round(sommet[1], 4),
+                    "Z": round(Z, 4)
+                })
+
+            if tableau:
+
+                st.dataframe(
+                    tableau,
+                    hide_index=True
+                )
+
+            else:
+
+                st.info("Aucun sommet réalisable.")
+
+            # ==================================
+            # 8. Affichage du graphique
+            # ==================================
+
+            st.subheader("Représentation graphique")
+
+            fig = tracer_graphique(
+                coeff_objectif,
+                contraintes,
+                resultat_graph
+            )
+
+            st.pyplot(fig)
+
+            plt.close(fig)
+
+            # ==================================
+            # 9. Comparaison des deux méthodes
+            # ==================================
+
+            st.header("6. Comparaison des résultats")
+
+            if resultat_pulp is not None:
+
+                st.table([
+                    {
+                        "Méthode": "PuLP",
+                        "Statut": resultat_pulp["statut"],
+                        "Z optimal": resultat_pulp["Z"]
+                    },
+                    {
+                        "Méthode": "Approche graphique",
+                        "Statut": resultat_graph["statut"],
+                        "Z optimal": resultat_graph["Z"]
+                    }
+                ])
+
+                meme_statut = (
+                    resultat_pulp["statut"]
+                    == resultat_graph["statut"]
+                )
+
+                if meme_statut and statut_graph == "Optimal":
+
+                    ecart = abs(
+                        resultat_pulp["Z"]
+                        - resultat_graph["Z"]
+                    )
+
+                    st.metric(
+                        "Écart entre les deux méthodes",
+                        f"{ecart:.6f}"
+                    )
+
+                    if ecart < 0.01:
+
+                        st.success(
+                            "Les deux méthodes donnent "
+                            "la même valeur optimale."
+                        )
+
+                    else:
+
+                        st.warning(
+                            "Les résultats numériques diffèrent."
+                        )
+
+                elif meme_statut:
+
+                    st.success(
+                        "Les deux méthodes donnent le même statut."
+                    )
+
+                else:
+
+                    st.warning(
+                        "Les deux méthodes donnent "
+                        "des statuts différents."
+                    )
+
+        except Exception as e:
+
+            st.error(f"Erreur graphique : {e}")
+
+    else:
+
+        st.info(
+            "L'approche graphique est disponible uniquement "
+            "pour les problèmes à deux variables."
+        )
